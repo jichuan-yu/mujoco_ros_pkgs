@@ -17,7 +17,7 @@ find_package(pluginlib REQUIRED)
 
 pluginlib_export_plugin_description_file(mujoco_ros plugins.xml)
 
-add_library(mujoco_ros2_control SHARED src/mujoco_ros2_control.cpp)
+add_library(mujoco_ros2_control SHARED src/mujoco_ros2_control.cpp src/urdf_request.cpp)
 target_compile_features(mujoco_ros2_control PUBLIC c_std_99 cxx_std_17)  # Require C99 and C++17
 target_include_directories(mujoco_ros2_control PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
@@ -63,6 +63,13 @@ install(
 # )
 
 if(BUILD_TESTING)
+  find_package(ament_cmake_gtest REQUIRED)
+  # Exercise the parameter client without loading the simulator plugin or its host symbols.
+  ament_add_gtest(test_urdf_request test/test_urdf_request.cpp src/urdf_request.cpp TIMEOUT 40)
+  target_compile_features(test_urdf_request PRIVATE cxx_std_17)
+  target_include_directories(test_urdf_request PRIVATE include)
+  ament_target_dependencies(test_urdf_request rclcpp hardware_interface controller_manager mujoco_ros pluginlib)
+
   find_package(ament_lint_auto REQUIRED)
   # the following line skips the linter which checks for copyrights
   # comment the line when a copyright and license is added to all source files

@@ -12,51 +12,6 @@ std::string concatenateNamespace(const std::string ns1, const std::string ns2){
 	}
 
 }
-std::string MujocoRos2ControlPluginPrivate::getURDF() const
-{
-	std::string urdf_string;
-
-	using namespace std::chrono_literals;
-	auto parameters_client = std::make_shared<rclcpp::AsyncParametersClient>(node_, robot_description_node_);
-	while (!parameters_client->wait_for_service(0.5s)) {
-		if (!rclcpp::ok()) {
-			RCLCPP_ERROR(node_->get_logger(), "Interrupted while waiting for %s service. Exiting.",
-			             robot_description_node_.c_str());
-			return 0;
-		}
-		RCLCPP_ERROR(node_->get_logger(), "%s service not available, waiting again...", robot_description_node_.c_str());
-	}
-
-	RCLCPP_INFO(node_->get_logger(), "connected to service. %s asking for %s", robot_description_node_.c_str(),
-	            this->robot_description_.c_str());
-	
-	// search and wait for robot_description on param server
-	while (urdf_string.empty()) {
-
-		try {
-			auto f = parameters_client->get_parameters({ this->robot_description_ });
-			executor_->spin_until_future_complete(f);
-			std::vector<rclcpp::Parameter> values = f.get();
-			urdf_string                           = values[0].as_string();
-		} catch (const std::exception &e) {
-			RCLCPP_ERROR(node_->get_logger(), "%s", e.what());
-		}
-
-		if (!urdf_string.empty()) {
-			break;
-		} else {
-			RCLCPP_ERROR(node_->get_logger(),
-			             "mujoco_ros2_control plugin is waiting for model"
-			             " URDF in parameter [%s] on the ROS param server.",
-			             this->robot_description_.c_str());
-		}
-		std::this_thread::sleep_for(std::chrono::microseconds(100000));
-	}
-	RCLCPP_INFO(node_->get_logger(), "Received URDF from param server");
-
-	return urdf_string;
-}
-
 // MujocoRos2ControlPlugin::MujocoRos2ControlPlugin()
 // {
 
@@ -168,16 +123,14 @@ bool MujocoRos2ControlPlugin::Load(const mjModel *model, mjData *data)
 	this->dataPtr_->executor_ = env_ptr_->GetExecutorPtr();
 	// Read urdf from ros parameter server then
 	// setup actuators and mechanism control node.
-	// This call will block if ROS is not properly initialized.
+	// The environment executor services the parameter request while the model loads.
 	std::string urdf_string;
 	std::vector<hardware_interface::HardwareInfo> control_hardware_info;
 	try {
 		urdf_string = this->dataPtr_->getURDF();
 		control_hardware_info = hardware_interface::parse_control_resources_from_urdf(urdf_string);
-	} catch (const std::runtime_error & ex) {
-		RCLCPP_ERROR_STREAM(
-		this->dataPtr_->node_->get_logger(),
-		"Error parsing URDF in mujoco_ros2_control plugin, plugin not active : " << ex.what());
+	} catch (const std::exception &ex) {
+		RCLCPP_ERROR(dataPtr_->node_->get_logger(), "Failed to load control URDF: %s", ex.what());
 		return false;
 	}
 
