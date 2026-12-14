@@ -30,27 +30,19 @@ void MujocoEnv::FetchRosConfiguration()
 		throw std::runtime_error("/use_sim_time ROS param is unset.");
 	}
 
-	rclcpp::Parameter render_offscreen_param = this->get_parameter("render_offscreen");
-	rclcpp::Parameter headless_param         = this->get_parameter("headless");
-	rclcpp::Parameter unpause_param          = this->get_parameter("unpause");
-	rclcpp::Parameter num_steps_param        = this->get_parameter("num_steps");
-
-	rclcpp::Parameter no_render_param = this->get_parameter("no_render");
-	rclcpp::Parameter no_x_param;
-	if (this->get_parameter("no_x", no_x_param)) {
+	const bool no_x = this->get_parameter("no_x").as_bool();
+	if (no_x) {
 		RCLCPP_WARN(this->get_logger(), "The 'no_x' parameter is deprecated. Use 'no_render' instead.");
-		no_render_param = no_x_param;
 	}
-
-	if (no_render_param.as_bool()) {
-		RCLCPP_INFO(this->get_logger(), "no_render is set. Disabling rendering and setting headless to true");
+	if (no_x || this->get_parameter("no_render").as_bool()) {
+		RCLCPP_INFO(this->get_logger(), "Disabling on-screen and off-screen rendering");
 		this->set_parameters({ rclcpp::Parameter("headless", true), rclcpp::Parameter("render_offscreen", false) });
 	}
 
-	settings_.render_offscreen = render_offscreen_param.as_bool();
-	settings_.headless         = headless_param.as_bool();
-	settings_.run              = unpause_param.as_bool();
-	num_steps_until_exit_      = num_steps_param.as_int();
+	settings_.render_offscreen = this->get_parameter("render_offscreen").as_bool();
+	settings_.headless         = this->get_parameter("headless").as_bool();
+	settings_.run              = this->get_parameter("unpause").as_bool();
+	num_steps_until_exit_      = this->get_parameter("num_steps").as_int();
 
 	std::string filename = "";
 
