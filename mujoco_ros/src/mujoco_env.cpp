@@ -106,7 +106,13 @@ int MaybeGlfwInit()
 
 MujocoEnv *MujocoEnv::instance = nullptr;
 
-void MujocoEnv::RunRenderCbs(mjvScene * /*scene*/) {}
+void MujocoEnv::RunRenderCbs(mjvScene *scene)
+{
+	for (const auto &plugin : this->cb_ready_plugins_) {
+		plugin->WrappedRenderCallback(this->model_.get(), this->data_.get(), scene);
+	}
+}
+
 void UpdateModelFlags(const mjOption *) {}
 void MujocoEnv::RunLastStageCbs() {
 	for (const auto &plugin : this->cb_ready_plugins_) {
