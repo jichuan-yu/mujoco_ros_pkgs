@@ -1,4 +1,5 @@
 #include "mujoco_ros2_control/mujoco_ros2_control.hpp"
+#include <exception>
 #include <set>
 
 namespace mujoco_ros2_control {
@@ -12,20 +13,26 @@ std::string concatenateNamespace(const std::string ns1, const std::string ns2){
 	}
 
 }
-// MujocoRos2ControlPlugin::MujocoRos2ControlPlugin()
-// {
-
-// }
 
 MujocoRos2ControlPlugin::~MujocoRos2ControlPlugin()
 {
-	// Stop controller manager thread
-	if (!this->dataPtr_->controller_manager_) {
+	if (!dataPtr_ || !dataPtr_->controller_manager_) {
 		return;
 	}
-	env_ptr_->RemoveNodeFromExecutor(this->dataPtr_->controller_manager_->get_node_base_interface());
-	// this->dataPtr_->executor_->cancel();
-	// this->dataPtr_->thread_executor_spin_.join();
+
+	// ControllerManager detaches itself during ROS shutdown. Only an earlier
+	// plugin unload needs to remove the manager from the shared executor.
+	const auto node = dataPtr_->controller_manager_->get_node_base_interface();
+	if (!rclcpp::ok(node->get_context()) || !node->get_associated_with_executor_atomic().load()) {
+		return;
+	}
+
+	try {
+		env_ptr_->RemoveNodeFromExecutor(node);
+	} catch (const std::exception &ex) {
+		// Shutdown can race with a live unload after the association check.
+		RCLCPP_WARN(dataPtr_->node_->get_logger(), "Failed to detach controller manager: %s", ex.what());
+	}
 }
 
 mujoco_ros::CallbackReturn MujocoRos2ControlPlugin::on_configure(const rclcpp_lifecycle::State &/*previous_state*/){
